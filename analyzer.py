@@ -421,7 +421,7 @@ def detect_signals(pools: dict, params: dict = None) -> dict:
                 "状态来源": c.get("状态来源", ""),
             })
     # 趋势为主：先按等级，再按综合评分排序
-    weak_to_strong.sort(key=lambda x: (x["等级"], -(x.get("综合评分") or 0)))
+    weak_to_strong.sort(key=lambda x: (x["等级"], -float(x.get("综合评分") or 0)))
     return {"obs_date": obs_date, "base_date": base_date,
             "weak_to_strong": weak_to_strong, "a_kill": a_kill,
             "w2s_type_count": type_counter,

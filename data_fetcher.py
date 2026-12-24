@@ -123,12 +123,36 @@ def next_trade_date(date: str) -> str:
 _POOL_CACHE = {}
 
 
+def _drop_bad_limit_rows(df: pd.DataFrame, kind: str) -> pd.DataFrame:
+    """剔除涨跌停池中的占位脏行，防止平盘/未封板个股被误标为涨停/跌停。
+
+    东方财富接口偶发返回半截占位行：涨停股涨跌幅为 -100/0、成交额/封板资金
+    全为 0、首次封板时间 000000（如 20261222 的百傲化学 603360）。这类行若
+    被 day_quotes 当作权威收盘池采信，会把平盘个股标成"涨停"，并污染连板梯队。
+    判定：涨停池涨跌幅必须 > 0、跌停池必须 < 0；且成交额/封板资金不得同时为 0
+    并伴随首封时间 000000。仅作用于当日涨跌停池，不影响炸板池/昨涨停池。
+    """
+    if df is None or df.empty:
+        return df
+    if "涨跌幅" not in df.columns:
+        return df
+    pct = pd.to_numeric(df["涨跌幅"], errors="coerce")
+    good = pct > 0 if kind == "up" else pct < 0
+    zero_cols = [c for c in ("成交额", "封板资金") if c in df.columns]
+    if zero_cols:
+        all_zero = df[zero_cols].fillna(0).apply(pd.to_numeric, errors="coerce").fillna(0).eq(0).all(axis=1)
+        if "首次封板时间" in df.columns:
+            all_zero = all_zero & df["首次封板时间"].astype(str).str.zfill(6).eq("000000")
+        good = good & ~all_zero
+    return df[good].reset_index(drop=True)
+
+
 def limit_up_pool(date: str) -> pd.DataFrame:
     date = normalize_date(date)
     key = ("up", date)
     if key not in _POOL_CACHE:
         df = _retry(ak.stock_zt_pool_em, date=date)
-        _POOL_CACHE[key] = _clean_pool(df, "up")
+        _POOL_CACHE[key] = _drop_bad_limit_rows(_clean_pool(df, "up"), "up")
     return _POOL_CACHE[key]
 
 
@@ -137,7 +161,7 @@ def limit_down_pool(date: str) -> pd.DataFrame:
     key = ("down", date)
     if key not in _POOL_CACHE:
         df = _retry(ak.stock_zt_pool_dtgc_em, date=date)
-        _POOL_CACHE[key] = _clean_pool(df, "down")
+        _POOL_CACHE[key] = _drop_bad_limit_rows(_clean_pool(df, "down"), "down")
     return _POOL_CACHE[key]
 
 

@@ -17,6 +17,7 @@ def _app_dir() -> Path:
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent
 
+APP_VERSION = "V1.1"   # 发行版本号（算法内部版本 v6）
 BASE_DIR = _app_dir()
 APP_SOURCE_DIR = Path(__file__).resolve().parent  # 源码/打包内资源目录
 DATA_DIR = BASE_DIR / "data"
@@ -154,9 +155,18 @@ TRACK_LOOKBACK_DAYS = 120              # 跟踪用K线回溯自然日（入池�
 REFRESH_INTERVAL_SEC = 45      # 盘中行情刷新间隔（秒）
 MONITOR_ALERT_POPUP = True     # 弱转强/A杀是否弹窗提醒
 MONITOR_SOUND = True           # 是否声音提醒
+# 每日收盘后自动复盘（工具内置调度，不依赖外部定时任务）
+AUTO_REVIEW_ENABLED = False    # 是否启用每日自动复盘（默认关，需用户在设置页开启）
+AUTO_REVIEW_TIME = "15:30"     # 每日触发时刻 HH:MM（收盘数据落库后，留出缓冲）
+AUTO_REVIEW_MODE = "full"      # full=含回测+调参；close=仅复盘（不回测不调参）
+AUTO_REVIEW_CHECK_SEC = 20     # 调度器检查间隔（秒）
+AUTO_REVIEW_GRACE_MIN = 180    # 到点后补跑宽限窗口（分钟，覆盖开机晚/休眠）；超时不补跑
 CONTROL_HOST = "127.0.0.1"
 CONTROL_PORT = 18765           # 看板直达按钮 -> 本地控制服务端口（避开常见占用端口）
 CONTROL_PORT_FILE = DATA_DIR / "control_port.json"  # 实际端口落盘（占用时自动+1），供看板读取
+# 存活心跳记录（可在设置页开关与调整间隔，保存后即时生效，无需重启工具）
+HEARTBEAT_ENABLED = True       # 是否周期性记录存活心跳与内存水位到 data/app_run.log
+HEARTBEAT_INTERVAL_SEC = 300   # 心跳间隔（秒），最小 30 秒；内存紧张时主动释放缓存
 
 # ---------- 展示 ----------
 TOP_N = 500

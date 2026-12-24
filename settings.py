@@ -30,6 +30,18 @@ FIELDS = {
     "alert_popup":           ("信号弹窗提醒", "bool", lambda: C.MONITOR_ALERT_POPUP, "弱转强/A杀即时弹窗"),
     "alert_sound":           ("声音提醒", "bool", lambda: C.MONITOR_SOUND, "信号触发时播放提示音"),
     "backtest_lookback":     ("回测交易日数", "int", lambda: C.BACKTEST_LOOKBACK_DAYS, "回测覆盖交易日，越大样本越多"),
+    # 每日收盘后自动复盘（工具内置调度；仅工具运行时生效，错过则当天补跑一次）
+    "auto_review_enabled":   ("启用每日自动复盘", "bool", lambda: C.AUTO_REVIEW_ENABLED, "工具运行时每天到点自动复盘（需保持打开或收进托盘）"),
+    "auto_review_time":      ("自动复盘时间", "time", lambda: C.AUTO_REVIEW_TIME, "每日触发时刻 HH:MM，如 15:30；错过则当天补跑"),
+    "auto_review_mode":      ("自动复盘类型", "choice", lambda: C.AUTO_REVIEW_MODE, "full=含回测+调参；close=仅复盘"),
+    # 存活心跳记录（保存后即时生效，无需重启）
+    "heartbeat_enabled":     ("启用心跳存活记录", "bool", lambda: C.HEARTBEAT_ENABLED, "周期性记录存活状态与内存水位到运行日志"),
+    "heartbeat_interval_sec":("心跳监测间隔(秒)", "int", lambda: C.HEARTBEAT_INTERVAL_SEC, "心跳记录频率，30-86400秒；关闭心跳时不生效"),
+}
+
+# choice 类型的可选值：key -> [(值, 显示名), ...]
+CHOICES = {
+    "auto_review_mode": [("full", "复盘 + 回测 + 自动调参"), ("close", "仅复盘（不回测不调参）")],
 }
 
 
@@ -85,4 +97,37 @@ def to_runtime_params() -> dict:
         "alert_popup": bool(s.get("alert_popup", True)),
         "alert_sound": bool(s.get("alert_sound", True)),
         "backtest_lookback": int(s.get("backtest_lookback", C.BACKTEST_LOOKBACK_DAYS)),
+        # 自动复盘
+        "auto_review_enabled": bool(s.get("auto_review_enabled", C.AUTO_REVIEW_ENABLED)),
+        "auto_review_time": str(s.get("auto_review_time", C.AUTO_REVIEW_TIME)),
+        "auto_review_mode": str(s.get("auto_review_mode", C.AUTO_REVIEW_MODE)),
+        # 存活心跳
+        "heartbeat_enabled": bool(s.get("heartbeat_enabled", C.HEARTBEAT_ENABLED)),
+        "heartbeat_interval_sec": valid_heartbeat_interval(
+            s.get("heartbeat_interval_sec", C.HEARTBEAT_INTERVAL_SEC), C.HEARTBEAT_INTERVAL_SEC),
     }
+
+
+def valid_heartbeat_interval(value, default=None) -> int:
+    """心跳间隔限幅 30~86400 秒；非法值回退默认。"""
+    try:
+        n = int(float(value))
+    except (TypeError, ValueError):
+        return int(default if default is not None else C.HEARTBEAT_INTERVAL_SEC)
+    return max(30, min(86400, n))
+
+
+def valid_time(value) -> bool:
+    """校验 HH:MM 格式的自动复盘时间。"""
+    import datetime as _dt
+    try:
+        _dt.datetime.strptime(str(value).strip(), "%H:%M")
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+def review_has_backtest(mode) -> bool:
+    """复盘类型 -> 是否含回测+调参（close=仅复盘，其余按含回测处理）。"""
+    return str(mode).strip().lower() != "close"
+

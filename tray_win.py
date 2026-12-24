@@ -426,8 +426,12 @@ class TrayIcon:
             pass
 
     def show_balloon(self, title, text):
-        """气泡提示：窗口收进托盘时告诉用户「还在运行」。"""
-        if not self._nid or not self._hwnd:
+        """气泡提示：谨慎使用。
+
+        Shell_NotifyIconW(NIM_MODIFY) 在托盘失效/系统内存紧张时有过疑似硬崩溃，
+        调用方（desktop_app）已不再主动使用此方法；这里仅保留兼容与严格防护。
+        """
+        if not self._nid or not self._hwnd or self._quit.is_set():
             return
         _u32, sh32, _k32 = _apis()
         try:
@@ -439,9 +443,11 @@ class TrayIcon:
             nid.szInfo = (text or "")[:255]
             nid.szInfoTitle = (title or "")[:63]
             nid.dwInfoFlags = NIIF_INFO
-            sh32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
-        except Exception:
-            pass
+            ok = sh32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
+            if not ok:
+                self._log(f"[托盘] 气泡发送失败 err={ctypes.get_last_error()}")
+        except Exception as e:
+            self._log(f"[托盘] 气泡异常：{e}")
 
 
 def hide_console():

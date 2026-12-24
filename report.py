@@ -6,6 +6,17 @@ import datetime as dt
 import config as C
 
 
+def _f(v, default=0.0):
+    """安全转 float：评分等字段可能来自 URL/JSON 的字符串，排序前需统一类型。"""
+    if v is None or v == "" or v == "—":
+        return default
+    try:
+        f = float(v)
+        return f if f == f else default
+    except (TypeError, ValueError):
+        return default
+
+
 def _esc(v):
     if v is None:
         return "—"
@@ -220,7 +231,7 @@ def render(obs_date, primary, review, signals, state, score, phase, bt=None,
     wl_manual = _wl.get("manual", {}) or {}
     wl_codes = set(wl_auto) | set(wl_manual)
 
-    watch = sorted(primary["watch"], key=lambda x: (x.get("综合评分") or 0), reverse=True)
+    watch = sorted(primary["watch"], key=lambda x: _f(x.get("综合评分")), reverse=True)
     # 第三项：收盘=明日观察池（当日收盘统计，无次日状态）；盘中=当前观察池（实时状态）
     if is_close:
         watch_rows = [[_esc(w["代码"]), _esc(w["名称"]),
@@ -245,7 +256,7 @@ def render(obs_date, primary, review, signals, state, score, phase, bt=None,
     # 第六项（仅收盘）：观察池跟踪 = T-1收盘构建的观察池在 T 日的实际表现
     # （原"观察池"表与"次日跟踪"表合并为此一张表）
     if is_close:
-        track_watch = sorted(review["watch"], key=lambda x: (x.get("综合评分") or 0), reverse=True)
+        track_watch = sorted(review["watch"], key=lambda x: _f(x.get("综合评分")), reverse=True)
         track_rows = []
         for w in track_watch:
             tr = _tag(w["trend"], "tup" if w["trend"] == "上升趋势" else "thigh")
